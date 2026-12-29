@@ -1,0 +1,169 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build ABsenbps APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Python for icon generation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install web dependencies
+        run: npm install --legacy-peer-deps
+
+      - name: Build web app (Vite)
+        run: npm run build
+
+      - name: Install Capacitor Android tooling
+        run: npm install --no-save --legacy-peer-deps @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+
+      - name: Generate and sync Android project
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Generate ABsenbps launcher icons and update app name
+        run: |
+          python -m pip install --quiet pillow
+          python - <<'EOF'
+          import os
+          from PIL import Image, ImageDraw
+
+          src_path = "public/assets/aistudio/eab2f7d4-e454-4817-b887-a2730bbcbacc_04b18f4c.jpeg"
+          res_dir = "android/app/src/main/res"
+
+          src = Image.open(src_path).convert("RGBA")
+
+          def make_square(size, scale=0.82, round_mask=False):
+              canvas = Image.new("RGBA", (size, size), (255, 255, 255, 255))
+              inner = int(round(size * scale))
+              logo = src.copy()
+              logo.thumbnail((inner, inner), Image.Resampling.LANCZOS)
+              offset = ((size - logo.width) // 2, (size - logo.height) // 2)
+              canvas.paste(logo, offset, logo)
+              if round_mask:
+                  mask = Image.new("L", (size, size), 0)
+                  draw = ImageDraw.Draw(mask)
+                  draw.ellipse((0, 0, size - 1, size - 1), fill=255)
+                  out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+                  out.paste(canvas, (0, 0), mask)
+                  return out
+              return canvas
+
+          legacy_sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+
+          foreground_sizes = {
+              "mipmap-mdpi": 108,
+              "mipmap-hdpi": 162,
+              "mipmap-xhdpi": 216,
+              "mipmap-xxhdpi": 324,
+              "mipmap-xxxhdpi": 432,
+          }
+
+          for folder, sz in legacy_sizes.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              make_square(sz, scale=0.80, round_mask=False).save(os.path.join(out_dir, "ic_launcher.png"))
+              make_square(sz, scale=0.72, round_mask=True).save(os.path.join(out_dir, "ic_launcher_round.png"))
+
+          for folder, sz in foreground_sizes.items():
+              out_dir = os.path.join(res_dir, folder)
+              os.makedirs(out_dir, exist_ok=True)
+              # Adaptive icon safe zone is ~66% center circle
+              make_square(sz, scale=0.58, round_mask=False).save(os.path.join(out_dir, "ic_launcher_foreground.png"))
+
+          # Set white adaptive icon background
+          bg_color_path = os.path.join(res_dir, "values", "ic_launcher_background.xml")
+          os.makedirs(os.path.dirname(bg_color_path), exist_ok=True)
+          with open(bg_color_path, "w", encoding="utf-8") as f:
+              f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFFFFF</color>\n</resources>\n')
+
+          # Force adaptive icon XML to use solid white background + generated foreground
+          anydpi_dir = os.path.join(res_dir, "mipmap-anydpi-v26")
+          os.makedirs(anydpi_dir, exist_ok=True)
+          adaptive_xml = (
+              '<?xml version="1.0" encoding="utf-8"?>\n'
+              '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+              '    <background android:drawable="@color/ic_launcher_background"/>\n'
+              '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
+              '</adaptive-icon>\n'
+          )
+          for xml_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+              with open(os.path.join(anydpi_dir, xml_name), "w", encoding="utf-8") as f:
+                  f.write(adaptive_xml)
+
+          # Ensure app display name is ABsenbps in strings.xml
+          strings_path = os.path.join(res_dir, "values", "strings.xml")
+          with open(strings_path, "w", encoding="utf-8") as f:
+              f.write(
+                  '<?xml version="1.0" encoding="utf-8"?>\n'
+                  '<resources>\n'
+                  '    <string name="app_name">ABsenbps</string>\n'
+                  '    <string name="title_activity_main">ABsenbps</string>\n'
+                  '    <string name="package_name">id.absensibps.app</string>\n'
+                  '    <string name="custom_url_scheme">id.absensibps.app</string>\n'
+                  '</resources>\n'
+              )
+          EOF
+
+      - name: Ensure Android SDK licenses accepted
+        run: |
+          if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+          fi
+
+      - name: Make Gradle wrapper executable
+        run: chmod +x android/gradlew
+
+      - name: Build Debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK output
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk ABsenbps.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ABsenbps-APK
+          path: ABsenbps.apk
+          if-no-files-found: error
+          retention-days: 30

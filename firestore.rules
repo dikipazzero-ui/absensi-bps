@@ -1,0 +1,81 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Primitive validation helpers
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    // Strict schema blueprint for AttendanceRecord (synced verbatim with firebase-blueprint.json)
+    function isValidAttendanceRecord(data) {
+      return data.keys().hasAll([
+          'name',
+          'shift',
+          'status',
+          'note',
+          'dateKey',
+          'timeStr',
+          'createdAtMs',
+          'clientSyncId'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'shift',
+          'status',
+          'note',
+          'dateKey',
+          'timeStr',
+          'createdAtMs',
+          'clientSyncId'
+        ])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 45
+        && data.shift is string
+        && data.shift in ['1', '2', '3']
+        && data.status is string
+        && data.status in ['Hadir', 'Terlambat', 'Izin/Backup']
+        && data.note is string
+        && data.note.size() >= 1
+        && data.note.size() <= 60
+        && data.dateKey is string
+        && data.dateKey.size() == 10
+        && data.dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.timeStr is string
+        && data.timeStr.size() == 8
+        && data.timeStr.matches('^\\d{2}:\\d{2}:\\d{2}$')
+        && (data.createdAtMs is int || data.createdAtMs is float)
+        && data.createdAtMs > 0
+        && data.createdAtMs < 4102444800000
+        && data.clientSyncId is string
+        && data.clientSyncId.size() >= 4
+        && data.clientSyncId.size() <= 64
+        && data.clientSyncId.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Public shift attendance board: readable and writable across personnel devices
+    // without login friction, strictly validated against blueprint schema.
+    // Records are immutable (no updates); members delete and re-enter if corrections are needed.
+    match /attendance_records/{recordId} {
+      allow get: if isValidId(recordId);
+      allow list: if resource.data.dateKey is string;
+      allow create: if isValidId(recordId)
+        && isValidAttendanceRecord(incoming());
+      allow update: if false;
+      allow delete: if isValidId(recordId);
+    }
+  }
+}

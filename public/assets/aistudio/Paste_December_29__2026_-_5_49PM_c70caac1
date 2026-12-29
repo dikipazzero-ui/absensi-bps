@@ -1,0 +1,1274 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ABSENSI BPS - Sistem Absensi & Monitoring Shift</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <style>
+        /* Tebalkan seluruh font secara global namun tetap menjaga hierarki ketajaman */
+        body, input, select, textarea, button, label, p, h1, h2, h3, span {
+            font-weight: 700;
+        }
+        .font-mono {
+            font-weight: 700;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-950 text-slate-100 antialiased min-h-screen flex flex-col font-bold selection:bg-blue-500 selection:text-white">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- Custom Confirmation Modal -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/75 backdrop-blur-xs p-4">
+        <div class="bg-slate-900 rounded-2xl shadow-xl border border-slate-700 max-w-md w-full p-6 transform transition-all">
+            <div class="flex items-start gap-4">
+                <div class="w-11 h-11 rounded-xl bg-rose-950 text-rose-400 border border-rose-800 flex items-center justify-center shrink-0">
+                    <i class="fa-solid fa-triangle-exclamation text-lg"></i>
+                </div>
+                <div class="flex-1">
+                    <h3 id="modal-title" class="text-lg font-extrabold text-white">Konfirmasi Tindakan</h3>
+                    <p id="modal-message" class="text-sm font-bold text-slate-200 mt-1.5 leading-relaxed">
+                        Apakah Anda yakin ingin melanjutkan tindakan ini?
+                    </p>
+                </div>
+            </div>
+            <div class="mt-6 flex items-center justify-end gap-3">
+                <button type="button" id="modal-cancel-btn" class="px-4 py-2.5 rounded-xl text-sm font-extrabold text-slate-200 bg-slate-800 hover:bg-slate-700 border border-slate-600 transition cursor-pointer">
+                    Batal
+                </button>
+                <button type="button" id="modal-confirm-btn" class="px-4 py-2.5 rounded-xl text-sm font-extrabold text-white bg-rose-600 hover:bg-rose-500 shadow-sm transition cursor-pointer">
+                    Ya, Lanjutkan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Header & Real-Time Clock Banner -->
+    <header class="bg-slate-900/95 border-b border-slate-800 sticky top-0 z-30 shadow-md backdrop-blur-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <!-- Brand Title & Connection Badge -->
+                <div class="flex items-center justify-between sm:justify-start gap-3.5">
+                    <div class="flex items-center gap-3">
+                        <div class="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm">
+                            <i class="fa-solid fa-clipboard-user text-xl"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2.5 flex-wrap">
+                                <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+                                    ABSENSI BPS
+                                </h1>
+                                <span id="sync-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-950/90 text-amber-300 border border-amber-700/80">
+                                    <span id="sync-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                                    <span id="sync-text">Menghubungkan...</span>
+                                </span>
+                            </div>
+                            <p class="text-xs sm:text-sm text-slate-300 font-bold">
+                                Papan Pantau Kehadiran Publik &bull; 3 Shift &times; 4 Anggota
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Real-time Date, Clock & Active Shift Indicator -->
+                <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 bg-slate-800/90 border border-slate-700 rounded-2xl px-4 py-2.5">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 text-blue-400 flex items-center justify-center shadow-2xs">
+                            <i class="fa-regular fa-calendar-check text-sm"></i>
+                        </div>
+                        <div>
+                            <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Hari &amp; Tanggal</p>
+                            <p id="live-date" class="text-xs sm:text-sm font-extrabold text-white">Memuat tanggal...</p>
+                        </div>
+                    </div>
+
+                    <div class="h-8 w-px bg-slate-700 hidden sm:block"></div>
+
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 text-emerald-400 flex items-center justify-center shadow-2xs">
+                            <i class="fa-regular fa-clock text-sm"></i>
+                        </div>
+                        <div>
+                            <p class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">Waktu Sekarang</p>
+                            <p id="live-clock" class="text-sm sm:text-base font-extrabold font-mono text-white">--:--:--</p>
+                        </div>
+                    </div>
+
+                    <div class="h-8 w-px bg-slate-700 hidden md:block"></div>
+
+                    <div id="active-shift-pill" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-blue-950 text-blue-300 border border-blue-700 flex items-center gap-1.5">
+                        <i class="fa-solid fa-bolt text-blue-400"></i>
+                        <span id="active-shift-label">Shift Aktif: --</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+
+        <!-- Summary & Date Filter Bar -->
+        <section class="bg-slate-900 rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-md">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <!-- Daily Capacity Progress -->
+                <div class="flex-1 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
+                            <h2 class="text-sm font-extrabold text-white">Kapasitas Kehadiran Harian</h2>
+                        </div>
+                        <span id="total-capacity-text" class="text-xs sm:text-sm font-extrabold text-blue-300 bg-blue-950 px-3 py-1 rounded-full border border-blue-800">
+                            0 dari 12 Slot Terisi
+                        </span>
+                    </div>
+                    <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                        <div id="total-capacity-bar" class="h-full bg-blue-500 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                    <p class="text-xs font-bold text-slate-300">
+                        Setiap shift memiliki kuota maksimal <strong class="text-white font-extrabold">4 anggota</strong>. Data terbuka dan dapat dipantau secara langsung oleh semua personel.
+                    </p>
+                </div>
+
+                <!-- Date Picker Filter -->
+                <div class="flex flex-wrap items-center gap-2.5 pt-2 md:pt-0 border-t md:border-t-0 border-slate-800">
+                    <label for="filter-date" class="text-xs font-extrabold text-slate-200 flex items-center gap-1.5">
+                        <i class="fa-solid fa-filter text-slate-400"></i>
+                        <span>Tanggal Pantau:</span>
+                    </label>
+                    <input type="date" id="filter-date"
+                        class="px-3.5 py-2 rounded-xl border border-slate-700 bg-slate-800 text-sm font-extrabold text-white focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                    <button type="button" id="btn-today"
+                        class="px-3.5 py-2 rounded-xl text-xs font-extrabold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition cursor-pointer">
+                        Hari Ini
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Quick Attendance Check-In Form -->
+        <section class="bg-slate-900 rounded-2xl border border-slate-800 p-5 sm:p-6 shadow-md">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-emerald-950 text-emerald-400 border border-emerald-800 flex items-center justify-center">
+                        <i class="fa-solid fa-user-check"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-base sm:text-lg font-extrabold text-white">Form Input Absensi Cepat</h2>
+                        <p class="text-xs font-bold text-slate-300">Pilih shift dan isi nama untuk mencatat kehadiran ke papan publik</p>
+                    </div>
+                </div>
+            </div>
+
+            <form id="attendance-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4 items-end">
+                <!-- Nama Anggota -->
+                <div class="lg:col-span-4">
+                    <label for="input-name" class="block text-xs font-extrabold text-slate-200 mb-1.5">
+                        Nama Anggota <span class="text-rose-400">*</span>
+                    </label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                            <i class="fa-regular fa-user text-sm"></i>
+                        </span>
+                        <input type="text" id="input-name" required maxlength="45" placeholder="Contoh: Budi Santoso"
+                            class="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-800 text-sm font-bold text-white placeholder:text-slate-400 placeholder:font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                    </div>
+                </div>
+
+                <!-- Pilihan Shift -->
+                <div class="lg:col-span-3">
+                    <label for="input-shift" class="block text-xs font-extrabold text-slate-200 mb-1.5">
+                        Pilihan Shift <span class="text-rose-400">*</span>
+                    </label>
+                    <select id="input-shift" required
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-800 text-sm font-extrabold text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                        <option value="1">Shift 1 &bull; Pagi (07:00–15:00)</option>
+                        <option value="2">Shift 2 &bull; Siang/Sore (15:00–23:00)</option>
+                        <option value="3">Shift 3 &bull; Malam (23:00–07:00)</option>
+                    </select>
+                </div>
+
+                <!-- Status Kehadiran -->
+                <div class="lg:col-span-2">
+                    <label for="input-status" class="block text-xs font-extrabold text-slate-200 mb-1.5">
+                        Status Kehadiran
+                    </label>
+                    <select id="input-status"
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-800 text-sm font-extrabold text-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                        <option value="Hadir">Hadir</option>
+                        <option value="Terlambat">Terlambat</option>
+                        <option value="Izin/Backup">Izin / Backup</option>
+                    </select>
+                </div>
+
+                <!-- Catatan Opsional -->
+                <div class="lg:col-span-2">
+                    <label for="input-note" class="block text-xs font-extrabold text-slate-200 mb-1.5">
+                        Catatan (Opsional)
+                    </label>
+                    <input type="text" id="input-note" maxlength="60" placeholder="Pos / Keterangan..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-700 bg-slate-800 text-sm font-bold text-white placeholder:text-slate-400 placeholder:font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition">
+                </div>
+
+                <!-- Submit Button -->
+                <div class="lg:col-span-1">
+                    <button type="submit" id="btn-submit"
+                        class="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-sm font-extrabold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
+                        <i class="fa-solid fa-paper-plane text-xs"></i>
+                        <span>Absen</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- 3-Shift Public Monitoring Grid -->
+        <section aria-label="Papan Pantau 3 Shift">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+
+                <!-- SHIFT 1 CARD -->
+                <div class="bg-slate-900 rounded-2xl border border-slate-800 shadow-md flex flex-col overflow-hidden">
+                    <div class="p-4 sm:p-5 bg-gradient-to-r from-amber-950/80 to-slate-900 border-b border-amber-900/50 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shadow-2xs shrink-0">
+                                <i class="fa-solid fa-sun text-lg"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-extrabold text-white text-base">Shift 1 (Pagi)</h3>
+                                <p class="text-xs font-extrabold text-amber-300 font-mono">07:00 - 15:00 WIB</p>
+                            </div>
+                        </div>
+                        <span id="badge-count-1" class="px-3 py-1 rounded-full text-xs font-extrabold bg-slate-950 text-amber-200 border border-amber-700/70 shadow-2xs shrink-0">
+                            0/4 Anggota
+                        </span>
+                    </div>
+                    <div class="px-4 sm:px-5 py-2.5 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between">
+                        <span class="text-[11px] font-extrabold text-amber-300">Laporan Khusus Shift 1</span>
+                        <button type="button" data-copy-shift-wa="1"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-extrabold shadow-2xs transition cursor-pointer">
+                            <i class="fa-brands fa-whatsapp"></i>
+                            <span>Salin WA</span>
+                        </button>
+                    </div>
+                    <div id="slots-shift-1" class="p-4 sm:p-5 space-y-3 flex-1 bg-slate-900">
+                        <!-- Slots rendered via JS -->
+                    </div>
+                </div>
+
+                <!-- SHIFT 2 CARD -->
+                <div class="bg-slate-900 rounded-2xl border border-slate-800 shadow-md flex flex-col overflow-hidden">
+                    <div class="p-4 sm:p-5 bg-gradient-to-r from-sky-950/80 to-slate-900 border-b border-sky-900/50 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-sky-500 text-slate-950 flex items-center justify-center shadow-2xs shrink-0">
+                                <i class="fa-solid fa-cloud-sun text-lg"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-extrabold text-white text-base">Shift 2 (Siang/Sore)</h3>
+                                <p class="text-xs font-extrabold text-sky-300 font-mono">15:00 - 23:00 WIB</p>
+                            </div>
+                        </div>
+                        <span id="badge-count-2" class="px-3 py-1 rounded-full text-xs font-extrabold bg-slate-950 text-sky-200 border border-sky-700/70 shadow-2xs shrink-0">
+                            0/4 Anggota
+                        </span>
+                    </div>
+                    <div class="px-4 sm:px-5 py-2.5 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between">
+                        <span class="text-[11px] font-extrabold text-sky-300">Laporan Khusus Shift 2</span>
+                        <button type="button" data-copy-shift-wa="2"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-extrabold shadow-2xs transition cursor-pointer">
+                            <i class="fa-brands fa-whatsapp"></i>
+                            <span>Salin WA</span>
+                        </button>
+                    </div>
+                    <div id="slots-shift-2" class="p-4 sm:p-5 space-y-3 flex-1 bg-slate-900">
+                        <!-- Slots rendered via JS -->
+                    </div>
+                </div>
+
+                <!-- SHIFT 3 CARD -->
+                <div class="bg-slate-900 rounded-2xl border border-slate-800 shadow-md flex flex-col overflow-hidden">
+                    <div class="p-4 sm:p-5 bg-gradient-to-r from-indigo-950/90 to-slate-900 border-b border-indigo-900/50 flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-indigo-500 text-white flex items-center justify-center shadow-2xs shrink-0">
+                                <i class="fa-solid fa-moon text-lg"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-extrabold text-white text-base">Shift 3 (Malam)</h3>
+                                <p class="text-xs font-extrabold text-indigo-300 font-mono">23:00 - 07:00 WIB</p>
+                            </div>
+                        </div>
+                        <span id="badge-count-3" class="px-3 py-1 rounded-full text-xs font-extrabold bg-slate-950 text-indigo-200 border border-indigo-700/70 shadow-2xs shrink-0">
+                            0/4 Anggota
+                        </span>
+                    </div>
+                    <div class="px-4 sm:px-5 py-2.5 bg-slate-950/70 border-b border-slate-800 flex items-center justify-between">
+                        <span class="text-[11px] font-extrabold text-indigo-300">Laporan Khusus Shift 3</span>
+                        <button type="button" data-copy-shift-wa="3"
+                            class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-extrabold shadow-2xs transition cursor-pointer">
+                            <i class="fa-brands fa-whatsapp"></i>
+                            <span>Salin WA</span>
+                        </button>
+                    </div>
+                    <div id="slots-shift-3" class="p-4 sm:p-5 space-y-3 flex-1 bg-slate-900">
+                        <!-- Slots rendered via JS -->
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Global Action Bar -->
+        <section class="bg-slate-900 rounded-2xl border border-slate-800 p-4 sm:p-5 shadow-md">
+            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div class="text-xs font-bold text-slate-300">
+                    <span class="font-extrabold text-white">Ekspor &amp; Manajemen Data:</span> Bagikan rekap kehadiran harian ke grup atau unduh arsip CSV.
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="button" id="btn-copy-wa-all"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs sm:text-sm font-extrabold shadow-2xs transition cursor-pointer">
+                        <i class="fa-brands fa-whatsapp text-base"></i>
+                        <span>Salin Laporan WA (Semua Shift)</span>
+                    </button>
+
+                    <button type="button" id="btn-export-csv"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white border border-slate-600 text-xs sm:text-sm font-extrabold shadow-2xs transition cursor-pointer">
+                        <i class="fa-solid fa-file-csv"></i>
+                        <span>Unduh CSV</span>
+                    </button>
+
+                    <button type="button" id="btn-reset-date"
+                        class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-800 text-xs sm:text-sm font-extrabold transition cursor-pointer">
+                        <i class="fa-solid fa-rotate-left"></i>
+                        <span>Reset Tanggal Ini</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-slate-900 border-t border-slate-800 py-4 mt-8">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-300">
+            <p class="font-extrabold text-slate-100">ABSENSI BPS &bull; Sistem Monitoring Kehadiran Shift Real-Time</p>
+            <p id="footer-status" class="font-bold text-slate-300">Sinkronisasi publik aktif untuk seluruh perangkat</p>
+        </div>
+    </footer>
+
+    <!-- Application Logic + Firebase Realtime Public Sync -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore,
+            collection,
+            addDoc,
+            deleteDoc,
+            doc,
+            onSnapshot
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // ---------------------------------------------------------
+        // 1. KONFIGURASI SHIFT & KONSTANTA
+        // ---------------------------------------------------------
+        const MAX_SLOTS_PER_SHIFT = 4;
+        const SHIFT_CONFIG = {
+            "1": { name: "Shift 1 (Pagi)", short: "Shift 1 Pagi", time: "07:00 - 15:00" },
+            "2": { name: "Shift 2 (Siang/Sore)", short: "Shift 2 Siang", time: "15:00 - 23:00" },
+            "3": { name: "Shift 3 (Malam)", short: "Shift 3 Malam", time: "23:00 - 07:00" }
+        };
+
+        const NAMA_HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+        const NAMA_BULAN = [
+            "Januari", "Februari", "Maret", "April", "Mei", "Juni",
+            "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+        ];
+
+        // State Aplikasi
+        let db = null;
+        let auth = null;
+        let currentUser = null;
+        let allRecords = [];
+        let selectedDateKey = getTodayDateKey();
+        let isOfflineFallback = false;
+        let isSubmittingFastGuard = false;
+        let lastSubmitTimeMs = 0;
+        const pendingSyncQueue = new Map(); // clientSyncId -> record
+        const recentlySyncedMap = new Map(); // clientSyncId -> expiresAtMs
+
+        const appId = typeof __app_id !== "undefined" ? __app_id : "absensi-bps-public";
+        const LOCAL_CACHE_KEY = `absensi_bps_cache_v1_${appId}`;
+        const FIRESTORE_SYNC_TIMEOUT_MS = 4500;
+
+        // ---------------------------------------------------------
+        // 2. UTILITAS WAKTU & TANGGAL (BAHASA INDONESIA)
+        // ---------------------------------------------------------
+        function getTodayDateKey() {
+            const now = new Date();
+            const yyyy = now.getFullYear();
+            const mm = String(now.getMonth() + 1).padStart(2, "0");
+            const dd = String(now.getDate()).padStart(2, "0");
+            return `${yyyy}-${mm}-${dd}`;
+        }
+
+        function formatDateKeyToIndonesian(dateKey) {
+            const parts = dateKey.split("-");
+            if (parts.length !== 3) return dateKey;
+            const d = new Date(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]));
+            const hari = NAMA_HARI[d.getDay()];
+            const tanggal = d.getDate();
+            const bulan = NAMA_BULAN[d.getMonth()];
+            const tahun = d.getFullYear();
+            return `${hari}, ${tanggal} ${bulan} ${tahun}`;
+        }
+
+        function getCurrentTimeString() {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, "0");
+            const mm = String(now.getMinutes()).padStart(2, "0");
+            const ss = String(now.getSeconds()).padStart(2, "0");
+            return `${hh}:${mm}:${ss}`;
+        }
+
+        function detectCurrentActiveShift(dateObj) {
+            const hour = dateObj.getHours();
+            if (hour >= 7 && hour < 15) return "1";
+            if (hour >= 15 && hour < 23) return "2";
+            return "3";
+        }
+
+        function updateLiveClock() {
+            const now = new Date();
+            const hari = NAMA_HARI[now.getDay()];
+            const tanggal = now.getDate();
+            const bulan = NAMA_BULAN[now.getMonth()];
+            const tahun = now.getFullYear();
+
+            const dateEl = document.getElementById("live-date");
+            const clockEl = document.getElementById("live-clock");
+            const shiftLabelEl = document.getElementById("active-shift-label");
+
+            if (dateEl) dateEl.textContent = `${hari}, ${tanggal} ${bulan} ${tahun}`;
+            if (clockEl) clockEl.textContent = `${getCurrentTimeString()} WIB`;
+
+            const activeShiftId = detectCurrentActiveShift(now);
+            if (shiftLabelEl && SHIFT_CONFIG[activeShiftId]) {
+                shiftLabelEl.textContent = `Aktif: ${SHIFT_CONFIG[activeShiftId].short}`;
+            }
+        }
+
+        // ---------------------------------------------------------
+        // 3. NOTIFIKASI TOAST & MODAL KONFIRMASI KUSTOM
+        // ---------------------------------------------------------
+        function showToast(title, message, type = "info") {
+            const container = document.getElementById("toast-container");
+            if (!container) return;
+
+            const styles = {
+                success: {
+                    border: "border-emerald-200",
+                    iconBg: "bg-emerald-100 text-emerald-600",
+                    icon: "fa-circle-check"
+                },
+                error: {
+                    border: "border-rose-200",
+                    iconBg: "bg-rose-100 text-rose-600",
+                    icon: "fa-circle-exclamation"
+                },
+                warning: {
+                    border: "border-amber-200",
+                    iconBg: "bg-amber-100 text-amber-600",
+                    icon: "fa-triangle-exclamation"
+                },
+                info: {
+                    border: "border-blue-200",
+                    iconBg: "bg-blue-100 text-blue-600",
+                    icon: "fa-circle-info"
+                }
+            };
+
+            const cfg = styles[type] || styles.info;
+            const toast = document.createElement("div");
+            toast.className = `pointer-events-auto bg-slate-900 ${cfg.border} border rounded-2xl shadow-xl p-3.5 flex items-start gap-3 transform transition-all duration-300 translate-x-4 opacity-0`;
+            toast.innerHTML = `
+                <div class="w-8 h-8 rounded-xl ${cfg.iconBg} flex items-center justify-center shrink-0 mt-0.5">
+                    <i class="fa-solid ${cfg.icon} text-sm"></i>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <p class="text-xs font-extrabold text-white">${escapeHtml(title)}</p>
+                    <p class="text-xs font-bold text-slate-200 mt-0.5 leading-snug">${escapeHtml(message)}</p>
+                </div>
+            `;
+
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove("translate-x-4", "opacity-0");
+            });
+
+            setTimeout(() => {
+                toast.classList.add("opacity-0", "translate-x-4");
+                setTimeout(() => toast.remove(), 300);
+            }, 3800);
+        }
+
+        function openConfirmModal(title, message) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById("confirm-modal");
+                const titleEl = document.getElementById("modal-title");
+                const msgEl = document.getElementById("modal-message");
+                const confirmBtn = document.getElementById("modal-confirm-btn");
+                const cancelBtn = document.getElementById("modal-cancel-btn");
+
+                titleEl.textContent = title;
+                msgEl.textContent = message;
+                modal.classList.remove("hidden");
+                modal.classList.add("flex");
+
+                const cleanup = (result) => {
+                    modal.classList.add("hidden");
+                    modal.classList.remove("flex");
+                    confirmBtn.removeEventListener("click", onConfirm);
+                    cancelBtn.removeEventListener("click", onCancel);
+                    resolve(result);
+                };
+
+                const onConfirm = () => cleanup(true);
+                const onCancel = () => cleanup(false);
+
+                confirmBtn.addEventListener("click", onConfirm);
+                cancelBtn.addEventListener("click", onCancel);
+            });
+        }
+
+        function escapeHtml(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        // ---------------------------------------------------------
+        // 4. INISIALISASI FIREBASE & SINKRONISASI REAL-TIME PUBLIK
+        // ---------------------------------------------------------
+        function readLocalCache() {
+            try {
+                const raw = localStorage.getItem(LOCAL_CACHE_KEY);
+                if (!raw) return [];
+                const parsed = JSON.parse(raw);
+                return Array.isArray(parsed) ? parsed : [];
+            } catch (_) {
+                return [];
+            }
+        }
+
+        function writeLocalCache(records) {
+            try {
+                const slim = records.slice(-500);
+                localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(slim));
+            } catch (_) {
+                // Abaikan jika kuota localStorage penuh
+            }
+        }
+
+        function buildRecordDedupKey(record) {
+            const normName = String(record.name || "").trim().toLowerCase();
+            return `${record.dateKey || ""}::${String(record.shift || "")}::${normName}`;
+        }
+
+        function mergeRecordsWithGuards(remoteRecords) {
+            const now = Date.now();
+            for (const [syncId, exp] of recentlySyncedMap.entries()) {
+                if (exp <= now) recentlySyncedMap.delete(syncId);
+            }
+
+            const mergedById = new Map();
+            const remoteDedupKeys = new Set();
+
+            for (const r of remoteRecords) {
+                const key = r.id || r.clientSyncId;
+                mergedById.set(key, { ...r, syncState: "synced" });
+                remoteDedupKeys.add(buildRecordDedupKey(r));
+            }
+
+            // Pertahankan entri optimis yang masih antre atau baru saja tersinkronisasi
+            for (const [syncId, pendingRecord] of pendingSyncQueue.entries()) {
+                const alreadyInRemote = remoteRecords.some(
+                    (r) => r.clientSyncId === syncId || buildRecordDedupKey(r) === buildRecordDedupKey(pendingRecord)
+                );
+                if (alreadyInRemote) {
+                    pendingSyncQueue.delete(syncId);
+                    recentlySyncedMap.set(syncId, now + 15000);
+                } else if (!mergedById.has(pendingRecord.id)) {
+                    mergedById.set(pendingRecord.id, { ...pendingRecord, syncState: "pending" });
+                }
+            }
+
+            // Cegah kedipan sesaat saat snapshot belum memuat dokumen yang baru di-commit
+            for (const localRecord of allRecords) {
+                if (
+                    localRecord.clientSyncId &&
+                    recentlySyncedMap.has(localRecord.clientSyncId) &&
+                    !remoteDedupKeys.has(buildRecordDedupKey(localRecord))
+                ) {
+                    mergedById.set(localRecord.id, localRecord);
+                }
+            }
+
+            const result = Array.from(mergedById.values());
+            result.sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+            return result;
+        }
+
+        function setSyncBadge(status, text) {
+            const badge = document.getElementById("sync-badge");
+            const dot = document.getElementById("sync-dot");
+            const label = document.getElementById("sync-text");
+            if (!badge || !dot || !label) return;
+
+            label.textContent = text;
+            if (status === "live") {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-emerald-950/90 text-emerald-300 border border-emerald-700/80";
+                dot.className = "w-2 h-2 rounded-full bg-emerald-400 animate-pulse";
+            } else if (status === "syncing") {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-sky-950/90 text-sky-300 border border-sky-700/80";
+                dot.className = "w-2 h-2 rounded-full bg-sky-400 animate-ping";
+            } else if (status === "offline") {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-slate-800 text-slate-200 border border-slate-600";
+                dot.className = "w-2 h-2 rounded-full bg-slate-400";
+            } else {
+                badge.className = "inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-amber-950/90 text-amber-300 border border-amber-700/80";
+                dot.className = "w-2 h-2 rounded-full bg-amber-400 animate-pulse";
+            }
+        }
+
+        function withTimeout(promise, ms, label = "Operasi timeout") {
+            let timerId = null;
+            const timeoutPromise = new Promise((_, reject) => {
+                timerId = setTimeout(() => reject(new Error(label)), ms);
+            });
+            return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timerId));
+        }
+
+        async function flushPendingSyncQueue() {
+            if (isOfflineFallback || !db || !currentUser || pendingSyncQueue.size === 0) return;
+            const publicColRef = collection(db, "artifacts", appId, "public", "data", "absensi_bps_records");
+
+            const entries = Array.from(pendingSyncQueue.entries());
+            for (const [syncId, rec] of entries) {
+                if (rec._inFlight) continue;
+                rec._inFlight = true;
+                setSyncBadge("syncing", `Sinkronisasi (${pendingSyncQueue.size})...`);
+
+                try {
+                    const payload = {
+                        name: rec.name,
+                        shift: rec.shift,
+                        status: rec.status,
+                        note: rec.note,
+                        dateKey: rec.dateKey,
+                        timeStr: rec.timeStr,
+                        createdAtMs: rec.createdAtMs,
+                        clientSyncId: syncId
+                    };
+                    const docRef = await withTimeout(
+                        addDoc(publicColRef, payload),
+                        FIRESTORE_SYNC_TIMEOUT_MS,
+                        "Timeout sinkronisasi Firestore"
+                    );
+                    rec.id = docRef.id;
+                    rec.syncState = "synced";
+                    pendingSyncQueue.delete(syncId);
+                    recentlySyncedMap.set(syncId, Date.now() + 15000);
+                    writeLocalCache(allRecords);
+                    setSyncBadge("live", "Live Publik • Terhubung");
+                } catch (err) {
+                    rec._inFlight = false;
+                    rec.syncState = "retry";
+                    console.warn("Sinkronisasi latar belakang tertunda:", err.message);
+                    setSyncBadge("offline", "Menunggu Sync Ulang");
+                }
+            }
+        }
+
+        async function initFirebase() {
+            // Muat cache lokal segera agar papan langsung siap tanpa menunggu auth
+            const cached = readLocalCache();
+            if (cached.length > 0) {
+                allRecords = cached;
+                renderDashboard();
+            }
+
+            try {
+                if (typeof __firebase_config === "undefined") {
+                    throw new Error("Konfigurasi Firebase tidak tersedia di pratinjau ini.");
+                }
+                const firebaseConfig = JSON.parse(__firebase_config);
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                // RULE 3: Auth sebelum query Firestore
+                if (typeof __initial_auth_token !== "undefined" && __initial_auth_token) {
+                    await withTimeout(signInWithCustomToken(auth, __initial_auth_token), FIRESTORE_SYNC_TIMEOUT_MS);
+                } else {
+                    await withTimeout(signInAnonymously(auth), FIRESTORE_SYNC_TIMEOUT_MS);
+                }
+                currentUser = auth.currentUser;
+
+                // RULE 1 & 2: Path publik & simple collection query
+                const publicColRef = collection(db, "artifacts", appId, "public", "data", "absensi_bps_records");
+
+                onSnapshot(
+                    publicColRef,
+                    (snapshot) => {
+                        const items = [];
+                        snapshot.forEach((docSnap) => {
+                            items.push({ id: docSnap.id, ...docSnap.data() });
+                        });
+                        allRecords = mergeRecordsWithGuards(items);
+                        writeLocalCache(allRecords);
+                        isOfflineFallback = false;
+                        setSyncBadge(pendingSyncQueue.size > 0 ? "syncing" : "live", pendingSyncQueue.size > 0 ? `Sinkronisasi (${pendingSyncQueue.size})...` : "Live Publik • Terhubung");
+                        renderDashboard();
+                    },
+                    (error) => {
+                        console.error("Firestore listener error:", error);
+                        enableLocalFallback();
+                    }
+                );
+
+                // Jalankan antrean yang sempat tersimpan sebelum koneksi siap
+                flushPendingSyncQueue();
+            } catch (err) {
+                console.warn("Beralih ke mode sesi langsung:", err.message);
+                enableLocalFallback();
+            }
+        }
+
+        function enableLocalFallback() {
+            isOfflineFallback = true;
+            setSyncBadge("offline", "Mode Sesi Aktif");
+            renderDashboard();
+        }
+
+        // ---------------------------------------------------------
+        // 5. OPERASI DATA (TAMBAH, HAPUS SLOT, RESET TANGGAL)
+        // ---------------------------------------------------------
+        function handleAttendanceSubmit(e) {
+            e.preventDefault();
+
+            const nowMs = Date.now();
+            if (isSubmittingFastGuard || nowMs - lastSubmitTimeMs < 250) {
+                return;
+            }
+            lastSubmitTimeMs = nowMs;
+
+            const nameInput = document.getElementById("input-name");
+            const shiftSelect = document.getElementById("input-shift");
+            const statusSelect = document.getElementById("input-status");
+            const noteInput = document.getElementById("input-note");
+            const submitBtn = document.getElementById("btn-submit");
+
+            const rawName = nameInput.value.trim();
+            const shiftVal = String(shiftSelect.value);
+            const statusVal = statusSelect.value;
+            const noteVal = noteInput.value.trim();
+
+            if (!rawName) {
+                showToast("Nama Wajib Diisi", "Silakan masukkan nama anggota terlebih dahulu.", "warning");
+                nameInput.focus();
+                return;
+            }
+
+            // Cek kuota maksimal 4 anggota pada tanggal & shift terpilih
+            const shiftRecords = allRecords.filter(
+                (r) => r.dateKey === selectedDateKey && String(r.shift) === shiftVal
+            );
+
+            if (shiftRecords.length >= MAX_SLOTS_PER_SHIFT) {
+                showToast(
+                    "Kuota Shift Penuh!",
+                    `${SHIFT_CONFIG[shiftVal].name} sudah terisi penuh (4/4 anggota).`,
+                    "error"
+                );
+                return;
+            }
+
+            // Cegah duplikasi nama pada shift yang sama di tanggal yang sama
+            const isDuplicate = shiftRecords.some(
+                (r) => r.name.toLowerCase() === rawName.toLowerCase()
+            );
+            if (isDuplicate) {
+                showToast(
+                    "Sudah Tercatat",
+                    `${rawName} sudah terdaftar pada ${SHIFT_CONFIG[shiftVal].short} tanggal ini.`,
+                    "warning"
+                );
+                return;
+            }
+
+            const clientSyncId = `sync-${nowMs}-${Math.random().toString(36).slice(2, 8)}`;
+            const optimisticRecord = {
+                id: `opt-${clientSyncId}`,
+                clientSyncId,
+                name: rawName,
+                shift: shiftVal,
+                status: statusVal,
+                note: noteVal || "-",
+                dateKey: selectedDateKey,
+                timeStr: getCurrentTimeString(),
+                createdAtMs: nowMs,
+                syncState: "pending"
+            };
+
+            // 1. Optimistic UI: langsung update state, cache lokal, dan render papan shift
+            isSubmittingFastGuard = true;
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.classList.add("opacity-75");
+            }
+
+            allRecords = [...allRecords, optimisticRecord].sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+            pendingSyncQueue.set(clientSyncId, optimisticRecord);
+            writeLocalCache(allRecords);
+            renderDashboard();
+
+            // Reset nama & catatan saja (pertahankan tanggal & shift), lalu kembalikan fokus
+            nameInput.value = "";
+            noteInput.value = "";
+            nameInput.focus();
+
+            showToast(
+                "Absensi Tercatat",
+                `${rawName} masuk ke ${SHIFT_CONFIG[shiftVal].short} (${optimisticRecord.timeStr}).`,
+                "success"
+            );
+
+            // Kunci singkat 250ms untuk mencegah double-submit tanpa menahan alur input
+            setTimeout(() => {
+                isSubmittingFastGuard = false;
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.classList.remove("opacity-75");
+                }
+            }, 250);
+
+            // 2. Sinkronisasi latar belakang non-blocking ke Firestore
+            if (!isOfflineFallback && db && currentUser) {
+                flushPendingSyncQueue();
+            } else {
+                setSyncBadge("offline", "Tersimpan Lokal");
+            }
+        }
+
+        async function deleteSingleRecord(recordId, memberName, shiftId) {
+            const confirmed = await openConfirmModal(
+                "Hapus Data Kehadiran?",
+                `Hapus absensi atas nama "${memberName}" dari ${SHIFT_CONFIG[shiftId]?.name || "shift ini"}?`
+            );
+            if (!confirmed) return;
+
+            const target = allRecords.find((r) => r.id === recordId);
+            allRecords = allRecords.filter((r) => r.id !== recordId);
+            if (target?.clientSyncId) {
+                pendingSyncQueue.delete(target.clientSyncId);
+                recentlySyncedMap.delete(target.clientSyncId);
+            }
+            writeLocalCache(allRecords);
+            renderDashboard();
+            showToast("Slot Dikosongkan", `Data ${memberName} telah dihapus.`, "info");
+
+            if (!isOfflineFallback && db && currentUser && recordId && !recordId.startsWith("opt-") && !recordId.startsWith("local-")) {
+                try {
+                    const docRef = doc(db, "artifacts", appId, "public", "data", "absensi_bps_records", recordId);
+                    await withTimeout(deleteDoc(docRef), FIRESTORE_SYNC_TIMEOUT_MS, "Timeout hapus Firestore");
+                } catch (err) {
+                    console.warn("Gagal menghapus di server, tandai sync ulang:", err.message);
+                    setSyncBadge("offline", "Menunggu Sync Ulang");
+                }
+            }
+        }
+
+        async function resetSelectedDateRecords() {
+            const recordsForDate = allRecords.filter((r) => r.dateKey === selectedDateKey);
+            if (recordsForDate.length === 0) {
+                showToast("Data Sudah Kosong", "Tidak ada catatan absensi pada tanggal yang dipilih.", "info");
+                return;
+            }
+
+            const humanDate = formatDateKeyToIndonesian(selectedDateKey);
+            const confirmed = await openConfirmModal(
+                "Reset Seluruh Absensi Tanggal Ini?",
+                `Semua (${recordsForDate.length}) catatan kehadiran pada ${humanDate} akan dihapus permanen untuk memulai jadwal baru.`
+            );
+            if (!confirmed) return;
+
+            allRecords = allRecords.filter((r) => r.dateKey !== selectedDateKey);
+            for (const rec of recordsForDate) {
+                if (rec.clientSyncId) {
+                    pendingSyncQueue.delete(rec.clientSyncId);
+                    recentlySyncedMap.delete(rec.clientSyncId);
+                }
+            }
+            writeLocalCache(allRecords);
+            renderDashboard();
+            showToast("Reset Berhasil", `Seluruh data absensi tanggal ${humanDate} telah dibersihkan.`, "success");
+
+            if (!isOfflineFallback && db && currentUser) {
+                const remoteIds = recordsForDate
+                    .filter((r) => r.id && !r.id.startsWith("opt-") && !r.id.startsWith("local-"))
+                    .map((r) => r.id);
+                if (remoteIds.length > 0) {
+                    try {
+                        await withTimeout(
+                            Promise.all(
+                                remoteIds.map((id) =>
+                                    deleteDoc(doc(db, "artifacts", appId, "public", "data", "absensi_bps_records", id))
+                                )
+                            ),
+                            FIRESTORE_SYNC_TIMEOUT_MS,
+                            "Timeout reset Firestore"
+                        );
+                    } catch (err) {
+                        console.warn("Gagal reset di server:", err.message);
+                        setSyncBadge("offline", "Menunggu Sync Ulang");
+                    }
+                }
+            }
+        }
+
+        // ---------------------------------------------------------
+        // 6. RENDER PAPAN PANTAU 3 SHIFT & STATISTIK KAPASITAS
+        // ---------------------------------------------------------
+        function getStatusBadgeHtml(status) {
+            if (status === "Terlambat") {
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-amber-950 text-amber-300 border border-amber-700/70">
+                    <i class="fa-solid fa-clock text-[10px]"></i> Terlambat
+                </span>`;
+            }
+            if (status === "Izin/Backup") {
+                return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-purple-950 text-purple-300 border border-purple-700/70">
+                    <i class="fa-solid fa-user-shield text-[10px]"></i> Izin/Backup
+                </span>`;
+            }
+            return `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-emerald-950 text-emerald-300 border border-emerald-700/70">
+                <i class="fa-solid fa-check text-[10px]"></i> Hadir
+            </span>`;
+        }
+
+        function renderDashboard() {
+            const recordsToday = allRecords.filter((r) => r.dateKey === selectedDateKey);
+            const totalFilled = recordsToday.length;
+            const totalMax = MAX_SLOTS_PER_SHIFT * 3;
+            const percentage = Math.min(100, Math.round((totalFilled / totalMax) * 100));
+
+            const capText = document.getElementById("total-capacity-text");
+            const capBar = document.getElementById("total-capacity-bar");
+            if (capText) capText.textContent = `${totalFilled} dari ${totalMax} Slot Terisi`;
+            if (capBar) capBar.style.width = `${percentage}%`;
+
+            ["1", "2", "3"].forEach((shiftId) => {
+                const shiftRecords = recordsToday.filter((r) => String(r.shift) === shiftId);
+                const badgeEl = document.getElementById(`badge-count-${shiftId}`);
+                const containerEl = document.getElementById(`slots-shift-${shiftId}`);
+
+                if (badgeEl) {
+                    badgeEl.textContent = `${shiftRecords.length}/${MAX_SLOTS_PER_SHIFT} Anggota`;
+                    if (shiftRecords.length >= MAX_SLOTS_PER_SHIFT) {
+                        badgeEl.classList.add("bg-emerald-600", "text-white", "border-emerald-500");
+                        badgeEl.classList.remove("bg-slate-950", "text-amber-200", "text-sky-200", "text-indigo-200", "border-amber-700/70", "border-sky-700/70", "border-indigo-700/70");
+                    } else {
+                        badgeEl.classList.remove("bg-emerald-600", "text-white", "border-emerald-500");
+                        badgeEl.classList.add("bg-slate-950");
+                    }
+                }
+
+                if (!containerEl) return;
+                let html = "";
+
+                for (let i = 0; i < MAX_SLOTS_PER_SHIFT; i++) {
+                    const record = shiftRecords[i];
+                    const slotNumber = i + 1;
+
+                    if (record) {
+                        const hasNote = record.note && record.note !== "-";
+                        html += `
+                            <div class="group rounded-xl border border-slate-700/90 bg-slate-800/80 hover:bg-slate-800 hover:border-blue-500 p-3 transition shadow-2xs">
+                                <div class="flex items-start justify-between gap-2.5">
+                                    <div class="flex items-start gap-2.5 min-w-0">
+                                        <span class="w-6 h-6 rounded-lg bg-blue-600 text-white text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                                            ${slotNumber}
+                                        </span>
+                                        <div class="min-w-0">
+                                            <p class="text-sm font-extrabold text-white truncate">${escapeHtml(record.name)}</p>
+                                            <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                                ${getStatusBadgeHtml(record.status)}
+                                                <span class="text-[11px] font-mono font-bold text-slate-300">
+                                                    <i class="fa-regular fa-clock text-[10px] mr-0.5"></i>${escapeHtml(record.timeStr)}
+                                                </span>
+                                            </div>
+                                            ${hasNote ? `<p class="text-xs font-bold text-slate-300 mt-1.5 italic truncate" title="${escapeHtml(record.note)}">&ldquo;${escapeHtml(record.note)}&rdquo;</p>` : ""}
+                                        </div>
+                                    </div>
+                                    <button type="button"
+                                        data-delete-id="${escapeHtml(record.id)}"
+                                        data-delete-name="${escapeHtml(record.name)}"
+                                        data-delete-shift="${shiftId}"
+                                        title="Hapus anggota dari slot ini"
+                                        class="w-7 h-7 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950 flex items-center justify-center transition shrink-0 cursor-pointer">
+                                        <i class="fa-solid fa-trash-can text-xs"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        `;
+                    } else {
+                        html += `
+                            <div class="rounded-xl border border-dashed border-slate-700 bg-slate-950/50 p-3 flex items-center justify-between">
+                                <div class="flex items-center gap-2.5">
+                                    <span class="w-6 h-6 rounded-lg bg-slate-800 text-slate-300 text-xs font-extrabold flex items-center justify-center">
+                                        ${slotNumber}
+                                    </span>
+                                    <span class="text-xs font-bold text-slate-400 italic">Menunggu anggota...</span>
+                                </div>
+                                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">Kosong</span>
+                            </div>
+                        `;
+                    }
+                }
+
+                containerEl.innerHTML = html;
+            });
+        }
+
+        // ---------------------------------------------------------
+        // 7. EKSPOR LAPORAN WHATSAPP (PER SHIFT & SEMUA SHIFT) + CSV
+        // ---------------------------------------------------------
+        function copyToClipboardHelper(text, successTitle, successMessage) {
+            const textarea = document.createElement("textarea");
+            textarea.value = text;
+            textarea.style.position = "fixed";
+            textarea.style.opacity = "0";
+            document.body.appendChild(textarea);
+            textarea.select();
+
+            try {
+                document.execCommand("copy");
+                showToast(successTitle, successMessage, "success");
+            } catch (err) {
+                showToast("Gagal Menyalin", "Browser tidak mengizinkan penyalinan otomatis.", "error");
+            } finally {
+                document.body.removeChild(textarea);
+            }
+        }
+
+        function copySingleShiftWhatsAppReport(shiftId) {
+            const cfg = SHIFT_CONFIG[String(shiftId)];
+            if (!cfg) return;
+
+            const records = allRecords.filter(
+                (r) => r.dateKey === selectedDateKey && String(r.shift) === String(shiftId)
+            );
+            const humanDate = formatDateKeyToIndonesian(selectedDateKey);
+
+            let text = `*LAPORAN ABSENSI BPS - ${cfg.name.toUpperCase()}*\n`;
+            text += `📅 Hari/Tanggal: *${humanDate}*\n`;
+            text += `⏰ Jam Operasional: *${cfg.time} WIB*\n`;
+            text += `👥 Kehadiran: *${records.length}/${MAX_SLOTS_PER_SHIFT} Anggota*\n`;
+            text += `────────────────────\n`;
+
+            if (records.length === 0) {
+                text += `_Belum ada anggota yang tercatat pada ${cfg.name}._\n`;
+            } else {
+                for (let i = 0; i < MAX_SLOTS_PER_SHIFT; i++) {
+                    const r = records[i];
+                    if (r) {
+                        const notePart = r.note && r.note !== "-" ? ` _(${r.note})_` : "";
+                        text += `${i + 1}. ${r.name} — [${r.status}] • ${r.timeStr}${notePart}\n`;
+                    } else {
+                        text += `${i + 1}. _(Kosong)_\n`;
+                    }
+                }
+            }
+
+            text += `────────────────────\n`;
+            text += `_Dicatat otomatis melalui ABSENSI BPS_`;
+
+            copyToClipboardHelper(
+                text,
+                `Laporan ${cfg.short} Disalin!`,
+                `Laporan WhatsApp ${cfg.name} (${records.length}/4 anggota) berhasil disalin ke clipboard.`
+            );
+        }
+
+        function copyAllShiftsWhatsAppReport() {
+            const records = allRecords.filter((r) => r.dateKey === selectedDateKey);
+            const humanDate = formatDateKeyToIndonesian(selectedDateKey);
+
+            let text = `*LAPORAN ABSENSI BPS*\n`;
+            text += `📅 Hari/Tanggal: *${humanDate}*\n`;
+            text += `👥 Total Terisi: *${records.length}/12 Anggota*\n`;
+            text += `────────────────────\n\n`;
+
+            ["1", "2", "3"].forEach((shiftId) => {
+                const cfg = SHIFT_CONFIG[shiftId];
+                const sRecords = records.filter((r) => String(r.shift) === shiftId);
+                text += `*${cfg.name.toUpperCase()}* (${cfg.time})\n`;
+                text += `Status Slot: ${sRecords.length}/4 Anggota\n`;
+
+                for (let i = 0; i < MAX_SLOTS_PER_SHIFT; i++) {
+                    const r = sRecords[i];
+                    if (r) {
+                        const notePart = r.note && r.note !== "-" ? ` _(${r.note})_` : "";
+                        text += `${i + 1}. ${r.name} — [${r.status}] • ${r.timeStr}${notePart}\n`;
+                    } else {
+                        text += `${i + 1}. _(Kosong)_\n`;
+                    }
+                }
+                text += `\n`;
+            });
+
+            text += `_Dicatat otomatis melalui ABSENSI BPS_`;
+
+            copyToClipboardHelper(
+                text,
+                "Laporan Lengkap Disalin!",
+                "Format laporan WhatsApp semua shift berhasil disalin ke clipboard."
+            );
+        }
+
+        function downloadCsvReport() {
+            const records = allRecords.filter((r) => r.dateKey === selectedDateKey);
+            const headers = ["Tanggal", "Hari", "Shift", "Jam Operasional", "Slot", "Nama Anggota", "Status", "Jam Absen", "Catatan"];
+            const humanDate = formatDateKeyToIndonesian(selectedDateKey);
+            const hariName = humanDate.split(",")[0] || "";
+
+            const rows = [headers.join(",")];
+
+            ["1", "2", "3"].forEach((shiftId) => {
+                const cfg = SHIFT_CONFIG[shiftId];
+                const sRecords = records.filter((r) => String(r.shift) === shiftId);
+                for (let i = 0; i < MAX_SLOTS_PER_SHIFT; i++) {
+                    const r = sRecords[i];
+                    const row = [
+                        `"${selectedDateKey}"`,
+                        `"${hariName}"`,
+                        `"${cfg.name}"`,
+                        `"${cfg.time}"`,
+                        `"${i + 1}"`,
+                        `"${r ? r.name.replace(/"/g, '""') : "Kosong"}"`,
+                        `"${r ? r.status : "-"}"`,
+                        `"${r ? r.timeStr : "-"}"`,
+                        `"${r && r.note ? r.note.replace(/"/g, '""') : "-"}"`
+                    ];
+                    rows.push(row.join(","));
+                }
+            });
+
+            const csvContent = "\uFEFF" + rows.join("\n");
+            const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = `ABSENSI_BPS_${selectedDateKey}.csv`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            showToast("CSV Diunduh", `File ABSENSI_BPS_${selectedDateKey}.csv berhasil disimpan.`, "success");
+        }
+
+        // ---------------------------------------------------------
+        // 8. EVENT LISTENERS & BOOTSTRAP
+        // ---------------------------------------------------------
+        window.addEventListener("DOMContentLoaded", () => {
+            // Set tanggal default & pilih shift aktif otomatis di form
+            const filterDateInput = document.getElementById("filter-date");
+            const shiftSelect = document.getElementById("input-shift");
+
+            if (filterDateInput) {
+                filterDateInput.value = selectedDateKey;
+                filterDateInput.addEventListener("change", (e) => {
+                    if (e.target.value) {
+                        selectedDateKey = e.target.value;
+                        renderDashboard();
+                    }
+                });
+            }
+
+            if (shiftSelect) {
+                shiftSelect.value = detectCurrentActiveShift(new Date());
+            }
+
+            // Mulai jam real-time per detik
+            updateLiveClock();
+            setInterval(updateLiveClock, 1000);
+
+            // Render tampilan awal papan pantau
+            renderDashboard();
+
+            // Form Submit
+            document.getElementById("attendance-form")?.addEventListener("submit", handleAttendanceSubmit);
+
+            // Tombol Hari Ini
+            document.getElementById("btn-today")?.addEventListener("click", () => {
+                selectedDateKey = getTodayDateKey();
+                if (filterDateInput) filterDateInput.value = selectedDateKey;
+                renderDashboard();
+                showToast("Tanggal Hari Ini", `Menampilkan data untuk ${formatDateKeyToIndonesian(selectedDateKey)}.`, "info");
+            });
+
+            // Tombol Salin WA Semua Shift
+            document.getElementById("btn-copy-wa-all")?.addEventListener("click", copyAllShiftsWhatsAppReport);
+
+            // Tombol Unduh CSV
+            document.getElementById("btn-export-csv")?.addEventListener("click", downloadCsvReport);
+
+            // Tombol Reset Tanggal
+            document.getElementById("btn-reset-date")?.addEventListener("click", resetSelectedDateRecords);
+
+            // Event Delegation untuk tombol Salin WA per shift & tombol hapus slot
+            document.body.addEventListener("click", (e) => {
+                const copyShiftBtn = e.target.closest("[data-copy-shift-wa]");
+                if (copyShiftBtn) {
+                    const shiftId = copyShiftBtn.getAttribute("data-copy-shift-wa");
+                    copySingleShiftWhatsAppReport(shiftId);
+                    return;
+                }
+
+                const delBtn = e.target.closest("[data-delete-id]");
+                if (delBtn) {
+                    const id = delBtn.getAttribute("data-delete-id");
+                    const name = delBtn.getAttribute("data-delete-name");
+                    const shift = delBtn.getAttribute("data-delete-shift");
+                    deleteSingleRecord(id, name, shift);
+                }
+            });
+
+            // Hubungkan ke Firebase Firestore Publik
+            initFirebase();
+        });
+    </script>
+</body>
+</html>

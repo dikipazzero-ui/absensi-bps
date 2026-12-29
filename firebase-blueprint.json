@@ -1,0 +1,72 @@
+{
+  "entities": {
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Public daily shift attendance check-in entry (max 4 members per shift, 3 shifts per day).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Full name of the attending team member.",
+          "minLength": 1,
+          "maxLength": 45
+        },
+        "shift": {
+          "type": "string",
+          "description": "Shift identifier: 1 (Pagi), 2 (Siang/Sore), or 3 (Malam).",
+          "enum": ["1", "2", "3"]
+        },
+        "status": {
+          "type": "string",
+          "description": "Attendance status of the member.",
+          "enum": ["Hadir", "Terlambat", "Izin/Backup"]
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional post or remark for the shift.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Date key formatted as YYYY-MM-DD.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "timeStr": {
+          "type": "string",
+          "description": "Check-in time formatted as HH:MM:SS.",
+          "pattern": "^\\d{2}:\\d{2}:\\d{2}$"
+        },
+        "createdAtMs": {
+          "type": "number",
+          "description": "Client epoch timestamp in milliseconds used for slot ordering."
+        },
+        "clientSyncId": {
+          "type": "string",
+          "description": "Client-generated idempotency identifier for optimistic sync deduplication.",
+          "minLength": 4,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": [
+        "name",
+        "shift",
+        "status",
+        "note",
+        "dateKey",
+        "timeStr",
+        "createdAtMs",
+        "clientSyncId"
+      ]
+    }
+  },
+  "firestore": {
+    "/attendance_records/{recordId}": {
+      "schema": {
+        "$ref": "#/entities/AttendanceRecord"
+      },
+      "description": "Public real-time shift attendance board entries. Queries are scoped by dateKey with a bounded limit."
+    }
+  }
+}

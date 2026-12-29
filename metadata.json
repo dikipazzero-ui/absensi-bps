@@ -1,0 +1,6 @@
+{
+  "name": "ABSENSI BPS",
+  "description": "Sistem Absensi & Monitoring Shift Real-Time untuk 3 Shift × 4 Anggota dengan sinkronisasi publik, laporan WhatsApp, dan ekspor CSV.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
